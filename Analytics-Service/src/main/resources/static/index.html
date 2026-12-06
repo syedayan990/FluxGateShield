@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxGateShield · Analytics</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+  <link rel="stylesheet" href="dashboard.css" />
+  <!-- Chart.js draws the traffic chart -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+</head>
+<body>
+
+  <!-- ============ LOGIN (uses the API Management Service) ============ -->
+  <section id="loginView" class="login-wrap">
+    <form id="loginForm" class="card login">
+      <div class="logo">Flux<b>Gate</b>Shield <span>Analytics</span></div>
+      <p class="muted">Sign in with your Management account (Platform admin or Tenant admin).</p>
+      <label>Username <input id="username" autocomplete="username" required /></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn primary" type="submit">Sign in</button>
+      <p id="loginError" class="error"></p>
+    </form>
+  </section>
+
+  <!-- ============ DASHBOARD ============ -->
+  <section id="appView" class="hidden">
+    <header class="topbar">
+      <div class="logo">Flux<b>Gate</b>Shield <span>Analytics</span></div>
+      <div class="controls">
+        <label id="orgFilterWrap" class="hidden">Org ID
+          <input id="orgFilter" type="number" min="1" placeholder="all" />
+        </label>
+        <select id="range">
+          <option value="15m">Last 15 min</option>
+          <option value="1h">Last 1 hour</option>
+          <option value="6h">Last 6 hours</option>
+          <option value="24h" selected>Last 24 hours</option>
+          <option value="7d">Last 7 days</option>
+          <option value="30d">Last 30 days</option>
+        </select>
+        <label class="toggle"><input id="autoRefresh" type="checkbox" checked /> Auto refresh</label>
+        <button id="refreshBtn" class="btn">↻ Refresh</button>
+        <span id="who" class="badge"></span>
+        <button id="logoutBtn" class="btn ghost">Logout</button>
+      </div>
+    </header>
+
+    <main>
+      <p id="appError" class="error"></p>
+
+      <div class="kpis" id="kpis"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Traffic</h2>
+          <select id="routeFilter"><option value="">All routes</option></select>
+        </div>
+        <div class="chart-box"><canvas id="trafficChart"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Routes</h2><span class="muted">sorted by traffic</span></div>
+        <div class="table-wrap"><table id="routesTable"></table></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Recent requests</h2>
+          <div class="controls">
+            <input id="logCorrelation" placeholder="Correlation ID" />
+            <select id="logOutcome">
+              <option value="">Any outcome</option>
+              <option>SUCCESS</option><option>TARGET_CLIENT_ERROR</option><option>TARGET_SERVER_ERROR</option>
+              <option>RATE_LIMITED</option><option>ROUTE_NOT_FOUND</option><option>METHOD_NOT_ALLOWED</option>
+              <option>TARGET_TIMEOUT</option><option>TARGET_UNAVAILABLE</option><option>IDEMPOTENT_REPLAY</option>
+              <option>IDEMPOTENCY_CONFLICT</option><option>IDEMPOTENCY_MISMATCH</option><option>POLICY_UNAVAILABLE</option>
+            </select>
+            <button id="logSearchBtn" class="btn">Search</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table id="logsTable"></table></div>
+      </div>
+    </main>
+  </section>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>

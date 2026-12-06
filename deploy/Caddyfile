@@ -1,0 +1,44 @@
+# FluxGateShield - public entry point (production).
+#
+#   Internet --443--> Caddy (TLS, Let's Encrypt) --> gateway-lb (NGINX) --> smart-gateway / smart-gateway-2
+#
+# Caddy gets and renews the certificate for {$DOMAIN} automatically (ports 80 + 443 must be reachable and
+# the DNS A/AAAA record must point to this server).
+#
+# Client IP: Caddy REPLACES any X-Forwarded-For sent by the client (the client is not a trusted proxy) with the
+# real client address; NGINX appends Caddy's address; the gateway (server.forward-headers-strategy=native)
+# trusts only private-network proxies and therefore sees the real client IP for rate limiting / IP filters.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Spring actuator endpoints (metrics, probes) are internal: Prometheus scrapes them inside the Docker network.
+	# /health/upstreams lists backend URLs + circuit-breaker state (internal topology) -> internal too (SEC-5, B10).
+	@internal path /actuator /actuator/* /health/upstreams /health/upstreams/*
+	respond @internal 404
+
+	reverse_proxy gateway-lb:80 {
+		# long-running / streaming responses (SSE, downloads) are allowed by the gateway
+		flush_interval -1
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}
+
+# ---------------------------------------------------------------------------------------------------------
+# OPTIONAL: Grafana on its own hostname, protected by basic auth (in addition to Grafana's own login).
+# By default Grafana is NOT public (reach it through an SSH tunnel, see DEPLOYMENT.md).
+# To enable: create a DNS record for the hostname, generate a hash with
+#     docker compose -f compose.prod.yaml exec caddy caddy hash-password
+# put GRAFANA_DOMAIN / GRAFANA_BASIC_AUTH_USER / GRAFANA_BASIC_AUTH_HASH into .env, uncomment, restart caddy.
+#
+# {$GRAFANA_DOMAIN} {
+# 	basic_auth {
+# 		{$GRAFANA_BASIC_AUTH_USER} {$GRAFANA_BASIC_AUTH_HASH}
+# 	}
+# 	reverse_proxy grafana:3000
+# }

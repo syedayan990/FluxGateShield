@@ -1,0 +1,16 @@
+target/
+.idea/
+*.iml
+.mvn/wrapper/maven-wrapper.jar
+
+# never send secrets into the build context (the image only needs pom.xml + src)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+certs/

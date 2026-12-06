@@ -1,0 +1,82 @@
+# LOCAL DEVELOPMENT ONLY - never run on a server; use compose.prod.yaml (see DEPLOYMENT.md).
+# Host ports are bound to 127.0.0.1 so nothing in this file is reachable from other machines.
+
+services:
+  mysql-ha-primary:
+    image: mysql:8.0
+    profiles: ["mysql-ha"]
+    restart: unless-stopped
+    mem_limit: 640m
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_HA_ROOT_PASSWORD:?set MYSQL_HA_ROOT_PASSWORD in .env}"
+    command:
+      - --server-id=101
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --log-replica-updates=ON
+      - --binlog-expire-logs-seconds=86400
+      - --innodb-buffer-pool-size=128M
+      - --max-connections=30
+      - --table-open-cache=128
+      - --performance-schema=OFF
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql-ha-primary-data:/var/lib/mysql
+    networks:
+      - mysql-ha-net
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'mysqladmin ping --host=127.0.0.1 --user=root --password="$${MYSQL_ROOT_PASSWORD}" --silent'
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 40s
+
+  mysql-ha-replica:
+    image: mysql:8.0
+    profiles: ["mysql-ha"]
+    restart: unless-stopped
+    mem_limit: 640m
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_HA_ROOT_PASSWORD:?set MYSQL_HA_ROOT_PASSWORD in .env}"
+    command:
+      - --server-id=102
+      - --log-bin=mysql-bin
+      - --relay-log=relay-bin
+      - --binlog-format=ROW
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --log-replica-updates=ON
+      - --read-only=ON
+      - --super-read-only=ON
+      - --skip-replica-start=ON
+      - --innodb-buffer-pool-size=128M
+      - --max-connections=30
+      - --table-open-cache=128
+      - --performance-schema=OFF
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - mysql-ha-replica-data:/var/lib/mysql
+    networks:
+      - mysql-ha-net
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'mysqladmin ping --host=127.0.0.1 --user=root --password="$${MYSQL_ROOT_PASSWORD}" --silent'
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 40s
+
+volumes:
+  mysql-ha-primary-data:
+  mysql-ha-replica-data:
+
+networks:
+  mysql-ha-net:
+    driver: bridge

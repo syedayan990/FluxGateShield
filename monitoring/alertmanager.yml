@@ -1,0 +1,12 @@
+# NEW - Alertmanager: http://localhost:9093
+# Add a real receiver (email, Slack, Telegram, webhook) under "receivers" - see https://prometheus.io/docs/alerting/latest/configuration/
+route:
+  receiver: default
+  group_by: ["alertname", "route"]
+  group_wait: 30s
+  repeat_interval: 4h
+receivers:
+  - name: default
+    # example:
+    # webhook_configs:
+    #   - url: http://your-webhook-receiver/alerts

@@ -1,0 +1,48 @@
+# NEW - alert rules. See them in Prometheus -> Alerts; Alertmanager (port 9093) groups and sends them.
+groups:
+  - name: smart-gateway
+    rules:
+      - alert: GatewayInstanceDown
+        expr: up{job="smart-gateway"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Gateway instance {{ $labels.instance }} is down"
+
+      - alert: GatewayHighErrorRate
+        # more than 5 % of all requests end with 5xx for 5 minutes
+        expr: |
+          sum(rate(gateway_requests_seconds_count{status="5xx"}[5m]))
+            / clamp_min(sum(rate(gateway_requests_seconds_count[5m])), 0.001) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "More than 5% of gateway requests fail with 5xx"
+
+      - alert: GatewayHighLatencyP95
+        expr: histogram_quantile(0.95, sum by (le, route) (rate(gateway_requests_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 latency of route {{ $labels.route }} is above 1 s"
+
+      - alert: GatewayCircuitOpen
+        expr: sum by (route) (rate(gateway_requests_seconds_count{outcome="CIRCUIT_OPEN"}[5m])) > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Circuit breaker of route {{ $labels.route }} is open (backend failing)"
+
+      - alert: GatewayManyRejectedCalls
+        # clients hit their rate limit / plan quota a lot - maybe a plan is too small or someone is abusing it
+        expr: sum by (route) (rate(gateway_requests_seconds_count{outcome=~"RATE_LIMITED|QUOTA_EXCEEDED"}[5m])) > 5
+        for: 10m
+        labels: { severity: info }
+        annotations:
+          summary: "Route {{ $labels.route }} rejects more than 5 requests/s (rate limit / quota)"
+
+      - alert: GatewayWafBlocks
+        expr: sum by (route) (increase(gateway_requests_seconds_count{outcome="WAF_BLOCKED"}[10m])) > 20
+        labels: { severity: warning }
+        annotations:
+          summary: "WAF blocked more than 20 requests on route {{ $labels.route }} in 10 minutes (possible attack)"

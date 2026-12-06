@@ -1,0 +1,93 @@
+# LOCAL DEVELOPMENT ONLY - never run on a server; use compose.prod.yaml (see DEPLOYMENT.md).
+# Host ports are bound to 127.0.0.1 so nothing in this file is reachable from other machines.
+
+services:
+  mongo-ha-1:
+    image: mongo:9.0.8
+    profiles: ["mongo-ha"]
+    restart: unless-stopped
+    mem_limit: 512m
+    command:
+      - mongod
+      - --replSet
+      - fgs-mongo-rs
+      - --bind_ip_all
+      - --port
+      - "27017"
+      - --wiredTigerCacheSizeGB
+      - "0.25"
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - mongo-ha-1-data:/data/db
+    networks:
+      - mongo-ha-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  mongo-ha-2:
+    image: mongo:9.0.8
+    profiles: ["mongo-ha"]
+    restart: unless-stopped
+    mem_limit: 512m
+    command:
+      - mongod
+      - --replSet
+      - fgs-mongo-rs
+      - --bind_ip_all
+      - --port
+      - "27017"
+      - --wiredTigerCacheSizeGB
+      - "0.25"
+    ports:
+      - "127.0.0.1:27019:27017"
+    volumes:
+      - mongo-ha-2-data:/data/db
+    networks:
+      - mongo-ha-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  mongo-ha-3:
+    image: mongo:9.0.8
+    profiles: ["mongo-ha"]
+    restart: unless-stopped
+    mem_limit: 512m
+    command:
+      - mongod
+      - --replSet
+      - fgs-mongo-rs
+      - --bind_ip_all
+      - --port
+      - "27017"
+      - --wiredTigerCacheSizeGB
+      - "0.25"
+    ports:
+      - "127.0.0.1:27020:27017"
+    volumes:
+      - mongo-ha-3-data:/data/db
+    networks:
+      - mongo-ha-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  mongo-ha-1-data:
+  mongo-ha-2-data:
+  mongo-ha-3-data:
+
+networks:
+  mongo-ha-net:
+    driver: bridge

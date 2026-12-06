@@ -1,0 +1,44 @@
+
+# Prometheus configuration
+# URL: http://localhost:9090
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alert-rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - "alertmanager:9093"
+
+scrape_configs:
+
+  # Smart Gateway - Both Instances
+  - job_name: smart-gateway
+    metrics_path: /actuator/prometheus
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - "smart-gateway:8080"
+          - "smart-gateway-2:8080"
+
+  # API Management
+  - job_name: api-management
+    metrics_path: /actuator/prometheus
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - "api-management:8081"
+
+  # Analytics
+  - job_name: analytics
+    metrics_path: /actuator/prometheus
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - "analytics:8082"
+

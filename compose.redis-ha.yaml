@@ -1,0 +1,175 @@
+# LOCAL DEVELOPMENT ONLY - never run on a server; use compose.prod.yaml (see DEPLOYMENT.md).
+# Host ports are bound to 127.0.0.1 so nothing in this file is reachable from other machines.
+
+x-redis-ha-defaults: &redis-ha-defaults
+  image: redis:8-alpine
+  profiles: ["redis-ha"]
+  restart: unless-stopped
+  mem_limit: 256m
+  environment:
+    REDIS_PASSWORD: ${REDIS_PASSWORD}
+    REDISCLI_AUTH: ${REDIS_PASSWORD}
+  healthcheck:
+    test: ["CMD", "redis-cli", "ping"]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+
+x-redis-sentinel-defaults: &redis-sentinel-defaults
+  image: redis:8-alpine
+  profiles: ["redis-ha"]
+  restart: unless-stopped
+  mem_limit: 128m
+  environment:
+    REDIS_PASSWORD: ${REDIS_PASSWORD}
+  command:
+    - sh
+    - -c
+    - |
+      set -eu
+      if [ ! -f /data/sentinel.conf ]; then
+        printf '%s\n' \
+          'port 26379' \
+          'dir /data' \
+          'sentinel resolve-hostnames yes' \
+          'sentinel announce-hostnames yes' \
+          'sentinel monitor mymaster redis-ha-2 6379 2' \
+          "sentinel auth-pass mymaster $$REDIS_PASSWORD" \
+          'sentinel down-after-milliseconds mymaster 5000' \
+          'sentinel failover-timeout mymaster 60000' \
+          'sentinel parallel-syncs mymaster 1' \
+          > /data/sentinel.conf
+      fi
+      exec redis-server /data/sentinel.conf --sentinel
+  healthcheck:
+    test: ["CMD", "redis-cli", "-p", "26379", "ping"]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+  depends_on:
+    redis-ha-2:
+      condition: service_started
+
+services:
+
+  redis-ha-1:
+    <<: *redis-ha-defaults
+    ports:
+      - "127.0.0.1:16379:6379"
+    command:
+      - redis-server
+      - --port
+      - "6379"
+      - --requirepass
+      - "${REDIS_PASSWORD}"
+      - --masterauth
+      - "${REDIS_PASSWORD}"
+      - --replicaof
+      - redis-ha-2
+      - "6379"
+      - --replica-announce-ip
+      - redis-ha-1
+      - --replica-announce-port
+      - "6379"
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - noeviction
+      - --min-replicas-to-write
+      - "1"
+      - --min-replicas-max-lag
+      - "5"
+    volumes:
+      - redis-ha-1-data:/data
+
+  redis-ha-2:
+    <<: *redis-ha-defaults
+    ports:
+      - "127.0.0.1:16380:6379"
+    command:
+      - redis-server
+      - --port
+      - "6379"
+      - --requirepass
+      - "${REDIS_PASSWORD}"
+      - --masterauth
+      - "${REDIS_PASSWORD}"
+      - --replica-announce-ip
+      - redis-ha-2
+      - --replica-announce-port
+      - "6379"
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - noeviction
+      - --min-replicas-to-write
+      - "1"
+      - --min-replicas-max-lag
+      - "5"
+    volumes:
+      - redis-ha-2-data:/data
+
+  redis-ha-3:
+    <<: *redis-ha-defaults
+    ports:
+      - "127.0.0.1:16381:6379"
+    command:
+      - redis-server
+      - --port
+      - "6379"
+      - --requirepass
+      - "${REDIS_PASSWORD}"
+      - --masterauth
+      - "${REDIS_PASSWORD}"
+      - --replicaof
+      - redis-ha-2
+      - "6379"
+      - --replica-announce-ip
+      - redis-ha-3
+      - --replica-announce-port
+      - "6379"
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - noeviction
+      - --min-replicas-to-write
+      - "1"
+      - --min-replicas-max-lag
+      - "5"
+    volumes:
+      - redis-ha-3-data:/data
+
+  redis-sentinel-1:
+    <<: *redis-sentinel-defaults
+    volumes:
+      - redis-sentinel-1-data:/data
+
+  redis-sentinel-2:
+    <<: *redis-sentinel-defaults
+    volumes:
+      - redis-sentinel-2-data:/data
+
+  redis-sentinel-3:
+    <<: *redis-sentinel-defaults
+    volumes:
+      - redis-sentinel-3-data:/data
+
+volumes:
+  redis-ha-1-data:
+  redis-ha-2-data:
+  redis-ha-3-data:
+  redis-sentinel-1-data:
+  redis-sentinel-2-data:
+  redis-sentinel-3-data:

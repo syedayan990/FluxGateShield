@@ -1,0 +1,66 @@
+# LOCAL DEVELOPMENT ONLY - never run on a server; use compose.prod.yaml (see DEPLOYMENT.md).
+# Host ports are bound to 127.0.0.1 so nothing in this file is reachable from other machines.
+# =====================================================================
+# FluxGateShield - OPTIONAL override: point the 3 Spring apps at the 3-broker Kafka HA cluster.
+#
+#   Opt-in only. Without this file, compose.yaml is unchanged and the apps keep using the
+#   standalone broker (FLUXGATESHIELD_KAFKA_SERVERS=kafka:29092) with RF 1 topics.
+#
+#   Must be combined with compose.yaml AND compose.kafka-ha.yaml (the broker definitions):
+#     docker compose -f compose.yaml -f compose.kafka-ha.yaml -f compose.kafka-ha-apps.yaml \
+#       --profile apps --profile kafka-ha ...
+#   See KAFKA_HA_CONNECTIVITY.md (activation / rollback) and KAFKA_TOPIC_REPLICATION.md (topics).
+#
+#   Broker addresses = the INTERNAL listener advertised by each broker in compose.kafka-ha.yaml
+#   (container-to-container on the default compose network; NOT localhost / host ports).
+#
+#   Step 1: bootstrap servers.  Step 2: replication of topics the apps CREATE (RF 3, min ISR 2).
+#   Topics that already exist are never changed by the apps.
+#   Step 6: producers pinned to acks=all + idempotence (see KAFKA_PRODUCER_RELIABILITY.md).
+#   Step 7: consumer retry + .DLT topics are in the Java code (same in both modes); here only the
+#   replication of the DLT topics (RF 3 / min ISR 2) and Analytics' producer settings apply.
+# =====================================================================
+
+x-kafka-ha-env: &kafka-ha-env
+  FLUXGATESHIELD_KAFKA_SERVERS: "kafka-ha-1:19092,kafka-ha-2:19092,kafka-ha-3:19092"
+  # must match the HA brokers (3 brokers, min.insync.replicas 2); min ISR must be <= RF (checked at startup)
+  FLUXGATESHIELD_KAFKA_TOPIC_REPLICATION_FACTOR: "3"
+  FLUXGATESHIELD_KAFKA_MIN_INSYNC_REPLICAS: "2"
+
+# Step 6: producer reliability - ONLY for services that really produce (Management, Gateway,
+# and since Step 7 Analytics, which publishes failed records to its dead letter topic).
+# kafka-clients 4.2.2 already defaults to acks=all + idempotence; pinning them makes Kafka REJECT any
+# conflicting setting (acks!=all, retries=0, in-flight>5) instead of silently dropping idempotence.
+# Spring Boot relaxed binding: SPRING_KAFKA_PRODUCER_ACKS -> spring.kafka.producer.acks,
+# SPRING_KAFKA_PRODUCER_PROPERTIES_ENABLE_IDEMPOTENCE -> spring.kafka.producer.properties[enable.idempotence]
+x-kafka-ha-producer-env: &kafka-ha-producer-env
+  <<: *kafka-ha-env
+  SPRING_KAFKA_PRODUCER_ACKS: "all"
+  SPRING_KAFKA_PRODUCER_PROPERTIES_ENABLE_IDEMPOTENCE: "true"
+
+x-kafka-ha-depends: &kafka-ha-depends
+  kafka-ha-1:
+    condition: service_healthy
+  kafka-ha-2:
+    condition: service_healthy
+  kafka-ha-3:
+    condition: service_healthy
+
+services:
+  api-management:
+    environment: *kafka-ha-producer-env
+    depends_on: *kafka-ha-depends
+
+  smart-gateway:
+    environment: *kafka-ha-producer-env
+    depends_on: *kafka-ha-depends
+
+  # 2nd gateway instance (profile "ha" in compose.yaml) - same settings as smart-gateway
+  smart-gateway-2:
+    environment: *kafka-ha-producer-env
+    depends_on: *kafka-ha-depends
+
+  # Step 7: Analytics now PRODUCES to gateway-traffic-events.DLT -> same producer reliability settings
+  analytics:
+    environment: *kafka-ha-producer-env
+    depends_on: *kafka-ha-depends
